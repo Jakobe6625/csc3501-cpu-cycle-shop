@@ -5,10 +5,14 @@ export const TOPICS = [
   { key: "boolean", label: "Boolean Logic / Circuits", tier: "main" },
   { key: "branching", label: "Branching / Control Flow", tier: "main" },
   { key: "registers", label: "x86 Registers", tier: "main" },
+  { key: "cycle", label: "Fetch-Decode-Execute Cycle", tier: "main" },
+  { key: "clock", label: "Clock Speed / CPU Performance", tier: "main" },
   { key: "endian", label: "Endianness", tier: "overtime" },
   { key: "threads", label: "Multithreading / Race Conditions", tier: "overtime" },
   { key: "parallel", label: "GPU / Parallelism", tier: "overtime" },
-  { key: "hierarchy", label: "Memory Hierarchy / Cache", tier: "overtime" }
+  { key: "hierarchy", label: "Memory Hierarchy / Cache", tier: "overtime" },
+  { key: "pipeline", label: "Pipelining / Hazards", tier: "overtime" },
+  { key: "isa", label: "ISA / RISC vs CISC", tier: "overtime" }
 ];
 
 const step = (name, short, prompt, choices, correct, explanation, hint = "") => ({
@@ -235,6 +239,222 @@ export const JOBS = [
       step("Inspect working set", "Compare size to cache", "What happens when the actively reused data is much larger than cache capacity?", ["Useful cache lines are evicted before reuse", "Every access becomes a guaranteed hit", "Registers move to disk"], 0, "A working set larger than cache capacity can cause frequent eviction and misses."),
       step("Repair access", "Use blocking", "Which technique can improve locality for large data sets?", ["Process the data in smaller cache-friendly blocks", "Access every element in random order", "Disable all reuse"], 0, "Blocking keeps a smaller working subset hot in cache long enough to be reused."),
       step("Verify stalls", "Measure improvement", "What should improve after effective blocking?", ["Cache hit behavior and memory-stall time", "The number of source comments", "The endianness of every integer"], 0, "Better locality should reduce memory stalls and improve cache effectiveness.")
+    ]
+  },
+
+  // ===================== CPU CYCLE ADDITIONS (main pool) =====================
+
+  // --- Fetch-Decode-Execute Cycle ---
+  {
+    id: "CYC-1101", tier: "main", topic: "cycle", priority: "Normal", pay: 30,
+    symptom: "My homemade CPU runs the first instruction over and over and never moves on to the next one.",
+    instruction: "The program counter is not advancing after each fetch.",
+    description: "Find the register that tracks the next instruction, repair how it advances, and verify the fetch sequence.",
+    stages: [
+      step("Find tracker", "Locate the next address", "Which register holds the address of the next instruction to fetch?", ["Program counter (PC)", "Stack pointer (SP)", "Accumulator register"], 0, "The fetch step uses the program counter to know where the next instruction is in memory.", "It's the register that 'counts' its way through the program."),
+      step("Repair advance", "Step to the next instruction", "Instructions are 4 bytes long. The PC is at 0x0400. Where should it point next?", ["0x0401", "0x0404", "0x0400"], 1, "After a fetch, the PC moves forward by one instruction, so 4 bytes: 0x0400 becomes 0x0404.", "Move one whole instruction, not one byte."),
+      step("Verify sequence", "Watch the PC", "Which PC trace shows the repaired CPU working?", ["0x0400, 0x0404, 0x0408", "0x0400, 0x0400, 0x0400", "0x0400, 0x0401, 0x0402"], 0, "Each fetch should leave the PC one 4-byte instruction further along, until a jump or branch changes it.", "With no branches, the gaps should be equal and instruction-sized.")
+    ]
+  },
+  {
+    id: "CYC-1114", tier: "main", topic: "cycle", priority: "High", pay: 34,
+    symptom: "My program says subtract, but the CPU keeps adding. The numbers going in are right.",
+    instruction: "The decode step is misreading the instruction's opcode.",
+    description: "Pinpoint the cycle step that picks the operation, inspect the opcode, and verify the ALU gets the right signal.",
+    stages: [
+      step("Find step", "Match symptom to step", "The right instruction was fetched, but the wrong operation runs. Which step picks the operation?", ["Fetch", "Decode", "Write-back"], 1, "In the decode step, the control unit interprets the instruction's bits and works out which operation to perform.", "Which step 'reads' the instruction to work out what it means?"),
+      step("Inspect opcode", "Read the instruction bits", "Which part of the instruction says 'subtract'?", ["The opcode field", "The operand fields", "The program counter value"], 0, "Decoding splits an instruction into its operation code (opcode) and operands. The opcode picks the operation.", "Operands say what to use, not what to do."),
+      step("Verify signal", "Check the control lines", "After the fix, what should a SUB instruction do?", ["Send the ALU a subtract signal", "Get fetched twice in a row", "Swap its operands before adding"], 0, "The decoder turns the opcode into the internal signals that tell the ALU which operation to run.", "The ALU only does what the decoder tells it to do.")
+    ]
+  },
+  {
+    id: "CYC-1127", tier: "main", topic: "cycle", priority: "Normal", pay: 31,
+    symptom: "My CPU does the math right, but the answer never gets saved. The register keeps its old value.",
+    instruction: "The cycle is skipping the write-back step.",
+    description: "Identify the missing step, put the cycle back in order, and verify the result is stored.",
+    stages: [
+      step("Find missing step", "Spot the skipped step", "The answer is computed but never saved. Which step is being skipped?", ["Instruction fetch", "Decode", "Write-back"], 2, "After execute, the write-back step stores the result in a register or memory.", "The math is done. What should happen to the answer next?"),
+      step("Repair order", "Rebuild the cycle", "What is the correct order of steps for each instruction?", ["Decode, fetch, execute, write-back", "Fetch, decode, execute, write-back", "Fetch, execute, decode, write-back"], 1, "The CPU fetches an instruction, decodes it, executes it, and then writes the result back.", "You can't decode an instruction you haven't fetched yet."),
+      step("Verify storage", "Check the next instruction", "What proves the fix worked?", ["The next instruction reads the new result", "The debug lights stay on an extra cycle", "The program counter stops after execute"], 0, "Write-back is working when later instructions see the stored result instead of the old value.", "The real test is whether the next instruction can use the answer.")
+    ]
+  },
+
+  // --- Clock Speed / CPU Performance ---
+  {
+    id: "CLK-1201", tier: "main", topic: "clock", priority: "High", pay: 36,
+    symptom: "My friend's 3 GHz laptop runs my program faster than my 4 GHz desktop. How?",
+    instruction: "Clock rate alone does not set performance. Cycles per instruction (CPI) matter too.",
+    description: "Apply the CPU time formula, time the desktop, and explain why the laptop wins.",
+    stages: [
+      step("Recall formula", "Set up the math", "Which formula gives CPU run time?", ["Instruction count × CPI ÷ clock rate", "Clock rate × CPI ÷ instruction count", "Instruction count ÷ (CPI × clock rate)"], 0, "CPU time = instructions × cycles per instruction × seconds per cycle, and seconds per cycle is 1 ÷ clock rate.", "More instructions, or more cycles for each one, should make it take longer."),
+      step("Time desktop", "Run the numbers", "The desktop needs 4 billion clock cycles at 4 GHz. How long does it take?", ["1 second", "4 seconds", "16 seconds"], 0, "Time = cycles ÷ clock rate = 4×10^9 ÷ 4×10^9 per second = 1 second.", "4 GHz means 4 billion cycles every second."),
+      step("Explain result", "Compare the machines", "The laptop needs fewer cycles per instruction (a lower CPI). What does that show?", ["GHz alone doesn't decide speed; CPI matters too", "The higher clock rate always wins", "Clock speed has no effect on run time"], 0, "The laptop's lower CPI means it needs far fewer total cycles, which more than makes up for its slower clock.", "Look back at the formula: clock rate is only one part of it.")
+    ]
+  },
+  {
+    id: "CLK-1214", tier: "main", topic: "clock", priority: "Normal", pay: 30,
+    symptom: "My CPU flies at the start of a long video render, then slows down partway through.",
+    instruction: "The CPU can only hold its Max Turbo clock temporarily, under ideal conditions.",
+    description: "Interpret the turbo spec, find what limits it, and verify the sustained clock speed.",
+    stages: [
+      step("Read spec", "Decode 'Max Turbo'", "What does the 'Max Turbo' speed on the spec sheet mean?", ["The top speed a core can reach briefly", "The speed every core holds at all times", "The speed the CPU drops to when hot"], 0, "Max Turbo is the highest clock speed a core can temporarily reach under ideal conditions. It is not guaranteed all the time.", "Notice the word 'max'. It is a ceiling, not a promise."),
+      step("Find limit", "Check the conditions", "Why does the clock drop during a long render?", ["Heat and power limits kick in", "The program runs out of instructions", "The CPU switches from x86 to ARM"], 0, "Turbo depends on thermal and power headroom. Under a long, heavy load, the CPU lowers its clock to stay within those limits.", "'Ideal conditions' rarely last through a long render."),
+      step("Verify fix", "Test sustained speed", "After cleaning the dusty cooler, how should you test it?", ["Run a long render and watch the clock", "Check the clock for the first few seconds", "Count the cores listed on the box"], 0, "Better cooling should let the CPU hold higher clocks for longer, so the test needs a long, sustained load.", "The problem only showed up under long loads, so test with one.")
+    ]
+  },
+  {
+    id: "CLK-1228", tier: "main", topic: "clock", priority: "High", pay: 33,
+    symptom: "My game stutters, and Task Manager shows it on the 'efficient' cores while updates use the fast ones.",
+    instruction: "The demanding task is scheduled on E-cores instead of P-cores.",
+    description: "Tell the core types apart, move the work to the right cores, and verify the game runs smoothly.",
+    stages: [
+      step("Identify cores", "Compare core types", "What are Intel P-cores built for?", ["Demanding tasks like gaming", "Low-power background work", "Storing data when powered off"], 0, "P-cores are high-performance cores for demanding work. E-cores are energy-efficient cores for background tasks.", "The P stands for Performance."),
+      step("Repair schedule", "Move the workload", "Which setup is right?", ["Game on P-cores, updates on E-cores", "Everything on E-cores to save power", "P-cores off so the game has fewer choices"], 0, "Demanding foreground work belongs on P-cores, while E-cores handle background tasks efficiently.", "Demanding work goes to the performance cores."),
+      step("Verify", "Check the result", "What should you see after the fix?", ["The game stays on P-cores and stops stuttering", "The game jumps between core types every frame", "Background updates stop running entirely"], 0, "On P-cores, the game gets the high-performance cores it needs, while background work still runs on E-cores.", "Background work should still run. It just shouldn't take the fast cores.")
+    ]
+  },
+  {
+    id: "CLK-1240", tier: "main", topic: "clock", priority: "Normal", pay: 32,
+    symptom: "The box says my CPU runs at 3 GHz, but a benchmark of 8 billion cycles takes 4 seconds.",
+    instruction: "The CPU is running at a lower clock speed than advertised.",
+    description: "Calculate the real clock speed, find why it is low, and predict what the fix will do.",
+    stages: [
+      step("Measure clock", "Compute actual speed", "8 billion cycles took 4 seconds. What clock speed is the CPU really running at?", ["2 GHz", "3 GHz", "32 GHz"], 0, "Clock speed = cycles ÷ seconds = 8 billion ÷ 4 = 2 billion cycles per second, or 2 GHz.", "Hertz means cycles per second."),
+      step("Find cause", "Check the settings", "The CPU is cool and healthy. What most likely holds it below 3 GHz?", ["A power-saving mode capping the clock", "Too many registers in each core", "Using two's-complement integers"], 0, "Power-saving modes often cap the CPU's clock speed to save energy, which makes programs take longer.", "Look for something that limits speed on purpose."),
+      step("Predict result", "Think it through", "After switching to a performance power plan, what should happen to the benchmark?", ["It finishes faster, since more cycles run each second", "It takes longer, since the clock is now faster", "It takes the same time, since the cycle count didn't change"], 0, "The benchmark still needs 8 billion cycles, but at 3 GHz more of them run each second, so it finishes sooner.", "Same number of cycles, more cycles per second.")
+    ]
+  },
+
+  // --- IEEE 754 / Floating Point (new variant) ---
+  {
+    id: "FLT-333", tier: "main", topic: "float", priority: "Normal", pay: 31,
+    symptom: "On my Arduino-style board, decimal math is painfully slow, but whole-number math is quick.",
+    instruction: "The microcontroller has no floating-point unit, so float math is done in software.",
+    description: "Find the hardware that handles real numbers, explain the extra cycles, and pick a faster approach.",
+    stages: [
+      step("Inspect hardware", "Find the missing unit", "Which CPU part handles decimal (floating-point) math?", ["Floating-Point Unit (FPU)", "Memory Management Unit (MMU)", "Bus Interface Unit (BIU)"], 0, "The FPU is a specialized unit for floating-point arithmetic. Many small microcontrollers don't have one.", "Its name says exactly what it handles."),
+      step("Explain slowdown", "Count the cost", "Without it, why is float math so slow?", ["Software fakes it with many integer instructions", "Floats are stored on disk, not in RAM", "The chip restarts after each decimal"], 0, "Without an FPU, each float operation is done by a software routine that runs many integer instructions, costing many clock cycles.", "One float operation turns into a long list of simpler ones."),
+      step("Repair math", "Speed it up", "What's the best fix on this tiny board?", ["Use scaled integers, like cents instead of dollars", "Add more decimal places to every number", "Turn every float into a pointer first"], 0, "Fixed-point (scaled-integer) math runs on the integer ALU in far fewer cycles. Switching to a chip with an FPU also works.", "The board is already fast at whole-number math.")
+    ]
+  },
+
+  // =================== CPU CYCLE ADDITIONS (overtime pool) ===================
+
+  // --- Pipelining / Hazards ---
+  {
+    id: "OT-1101", tier: "overtime", topic: "pipeline", priority: "Overtime", pay: 54,
+    symptom: "My pipelined CPU gets wrong answers when an instruction uses the result of the one right before it.",
+    instruction: "A data hazard: the next instruction reads a register before the earlier result is ready.",
+    description: "Name the hazard, choose a pipeline fix, and verify the dependent instruction sees the new value.",
+    stages: [
+      step("Name hazard", "Classify the problem", "ADD R1, R2, R3 is followed by SUB R4, R1, R5. SUB reads R1 before ADD has written it. What kind of hazard is this?", ["Data hazard", "Control hazard", "Structural hazard"], 0, "A data hazard occurs when an instruction depends on a result that an earlier instruction in the pipeline hasn't finished producing.", "The problem is about a value, not a branch or a shared piece of hardware."),
+      step("Repair pipeline", "Get the value there in time", "Which repair lets SUB get the new R1 without waiting for write-back?", ["Forward the ALU result straight to the next instruction", "Fetch the SUB instruction two cycles earlier", "Write R1 back to memory before it is computed"], 0, "Forwarding (bypassing) sends the ALU output directly to the next instruction's input. Stalling until write-back also works, but it costs cycles.", "Send the result down a shortcut instead of the long way around."),
+      step("Verify", "Test the dependency", "What is the best test after the fix?", ["Back-to-back dependent instructions give correct results", "Run only instructions that share no registers", "Pad every instruction with two empty slots"], 0, "The fix must hold for the exact case that failed: a dependent instruction immediately after the one that produces the value.", "Retest the case that was broken.")
+    ]
+  },
+  {
+    id: "OT-1115", tier: "overtime", topic: "pipeline", priority: "Overtime", pay: 56,
+    symptom: "Code full of if-statements runs much slower than straight-line code. The CPU seems to keep throwing away work it already started.",
+    instruction: "Control hazards: the pipeline flushes instructions it fetched down the wrong branch path.",
+    description: "Identify the branch hazard, count the wasted cycles, and use branch prediction to reduce them.",
+    stages: [
+      step("Classify hazard", "Find the cause", "Until a branch is resolved, the CPU doesn't know which instruction to fetch next. What is this called?", ["Control hazard", "Data hazard", "Cache hit"], 0, "A control hazard comes from branches: the pipeline must fetch ahead before it knows which path the program will take.", "It's about the flow of control, not the data."),
+      step("Count penalty", "Measure lost cycles", "In a 5-stage pipeline, a branch's outcome is known at the end of stage 3. If the CPU fetched the wrong path, how many cycles of work get thrown away?", ["1", "2", "3"], 1, "The two instructions fetched behind the branch (now in stages 1 and 2) must be flushed, wasting 2 cycles.", "Count the instructions that entered the pipeline behind the branch."),
+      step("Repair with BPU", "Guess smarter", "Which CPU component reduces these flushes?", ["Branch Prediction Unit", "Floating-Point Unit", "Bus Interface Unit"], 0, "The Branch Prediction Unit forecasts a branch's outcome and target before it's resolved, so the pipeline usually fetches the right path.", "You want something that predicts which way the branch will go.")
+    ]
+  },
+  {
+    id: "OT-1128", tier: "overtime", topic: "pipeline", priority: "Overtime", pay: 52,
+    symptom: "We added a 5-stage pipeline to speed up our CPU, but a single instruction still takes just as long from start to finish. My boss says the upgrade is broken.",
+    instruction: "Pipelining improves throughput, not the latency of one instruction.",
+    description: "Work out single-instruction latency, compute the time for a whole program, and report the real gain.",
+    stages: [
+      step("Measure latency", "Time one instruction", "Each of the 5 stages takes 1 clock cycle. How many cycles does one instruction take from fetch to write-back?", ["1 cycle", "5 cycles", "10 cycles"], 1, "One instruction still passes through all 5 stages, so its latency stays at 5 cycles.", "A pipeline doesn't skip any stages."),
+      step("Compute program", "Count total cycles", "With no hazards, how many cycles does the pipeline need to finish 100 instructions?", ["100 cycles", "104 cycles", "500 cycles"], 1, "The first instruction finishes after 5 cycles, then one more finishes every cycle: 5 + (100 − 1) = 104 cycles, versus 500 without pipelining.", "Fill the pipeline once, then one instruction completes every cycle."),
+      step("Verify gain", "Report the right metric", "What should you show your boss?", ["Instructions finished per cycle rose to nearly 1", "One instruction now takes a single cycle", "The clock speed doubled after the change"], 0, "Pipelining overlaps instructions, so throughput approaches one instruction per cycle (about 4.8× faster here: 500 vs 104 cycles), even though latency is unchanged.", "Measure how many instructions finish per cycle, not how long one takes.")
+    ]
+  },
+  {
+    id: "OT-1142", tier: "overtime", topic: "pipeline", priority: "Overtime", pay: 58,
+    symptom: "Our class CPU keeps code and data in one shared memory. Every time a load instruction reads data, the whole pipeline pauses for a cycle.",
+    instruction: "A structural hazard: instruction fetch and data access compete for the same memory.",
+    description: "Identify the shared-hardware conflict, separate the instruction and data paths, and verify the stalls disappear.",
+    stages: [
+      step("Classify hazard", "Find the conflict", "A load needs memory in the same cycle that a new instruction is being fetched from it. What type of hazard is this?", ["Structural hazard", "Data hazard", "Control hazard"], 0, "A structural hazard happens when two instructions need the same hardware resource in the same cycle.", "Two instructions are fighting over one piece of hardware."),
+      step("Name design", "Spot the architecture", "Which design keeps instructions and data in the same memory?", ["von Neumann architecture", "Harvard architecture", "RISC-V architecture"], 0, "The von Neumann architecture stores instructions and data in the same memory. Harvard gives them separate memories and buses.", "Harvard is the design that separates them."),
+      step("Repair", "Split the paths", "Which repair removes this stall?", ["Give instructions and data separate memories or caches", "Fetch two instructions at once from the shared memory", "Make every load instruction wait two extra cycles"], 0, "Separate instruction and data memories (Harvard-style, or split L1 instruction and data caches) let a fetch and a load happen in the same cycle.", "Remove the competition for one resource.")
+    ]
+  },
+
+  // --- ISA / RISC vs CISC ---
+  {
+    id: "OT-1201", tier: "overtime", topic: "isa", priority: "Overtime", pay: 50,
+    symptom: "I copied a program I compiled on my Windows desktop onto my Raspberry Pi, and it refuses to run at all.",
+    instruction: "The binary was built for the x86 ISA, but the Pi's processor uses ARM.",
+    description: "Identify what defines machine instructions, match each device to its ISA, and choose a working fix.",
+    stages: [
+      step("Inspect binary", "Find what must match", "What defines the set of machine instructions a processor can execute?", ["The Instruction Set Architecture (ISA)", "The clock speed and core count", "The cache size and memory bandwidth"], 0, "The ISA defines the machine instructions, registers, and addressing modes a processor supports. Machine code only runs on a matching ISA.", "It's the hardware/software 'contract'."),
+      step("Match ISAs", "Compare the machines", "Which pairing is most likely?", ["Desktop: x86-64, Raspberry Pi: ARM", "Desktop: ARM, Raspberry Pi: x86-64", "Desktop: MIPS, Raspberry Pi: AVR"], 0, "Windows desktops typically use x86-64 (Intel/AMD), while the Raspberry Pi uses an ARM processor.", "Think about who makes PC chips and what powers small, low-power boards."),
+      step("Repair", "Make it run", "What is the right fix?", ["Recompile the source code for the ARM ISA", "Copy the x86 file over again more carefully", "Raise the Pi's clock speed until it runs"], 0, "Machine code is specific to an ISA, so the program must be rebuilt for ARM (or run through an emulator).", "The file isn't damaged. It's written in the wrong instruction language.")
+    ]
+  },
+  {
+    id: "OT-1215", tier: "overtime", topic: "isa", priority: "Overtime", pay: 57,
+    symptom: "Same algorithm, two builds: the ARM version has 50% more instructions than the x86 version, so my teammate says the ARM chip must be slower.",
+    instruction: "RISC uses more, simpler instructions. Instruction count alone doesn't decide speed.",
+    description: "Explain the instruction-count gap, compare total cycles, and pick a fair benchmark.",
+    stages: [
+      step("Explain gap", "Compare design styles", "Why does the RISC (ARM) build need more instructions?", ["RISC instructions are simpler and mostly work on registers", "RISC chips can't add numbers without help from the GPU", "RISC instructions are longer and do more work each"], 0, "RISC uses simple, fixed-length instructions that operate mainly on registers, so a task takes more of them. CISC instructions can do more each, including operating directly on memory.", "RISC stands for Reduced Instruction Set Computer."),
+      step("Count cycles", "Run the numbers", "Both chips run at the same clock speed. ARM: 150 instructions at 1 cycle each. x86: 100 instructions averaging 2 cycles each. Which finishes first?", ["ARM, at 150 cycles vs 200", "x86, at 100 cycles vs 150", "They tie at 150 cycles each"], 0, "ARM: 150 × 1 = 150 cycles. x86: 100 × 2 = 200 cycles. At the same clock speed, fewer total cycles means less time.", "Total cycles = instructions × cycles per instruction."),
+      step("Verify", "Benchmark fairly", "What is the fair way to settle the argument?", ["Time the same task on both chips", "Count each build's instructions", "Compare the size of each binary"], 0, "Execution time on the same task is the real measure. Instruction count and code size are different between RISC and CISC by design.", "What the user cares about is how long it takes.")
+    ]
+  },
+  {
+    id: "OT-1228", tier: "overtime", topic: "isa", priority: "Overtime", pay: 59,
+    symptom: "Our homemade disassembler works perfectly on ARM code, but on x86 code it gets lost and starts reading instructions from the middle.",
+    instruction: "x86 (CISC) instructions are variable-length, unlike fixed-length RISC instructions.",
+    description: "Compare instruction formats, find where instructions start, and repair the decoder's stepping.",
+    stages: [
+      step("Compare formats", "Check instruction length", "Which statement about instruction length is correct?", ["x86 is variable-length; ARM is fixed-length", "x86 is fixed-length; ARM is variable-length", "Both always use exactly 4-byte instructions"], 0, "x86 is a CISC design with variable-length instructions. ARM is a RISC design with fixed-length instructions.", "The disassembler only breaks on one of them."),
+      step("Find start", "Locate an instruction", "In fixed 4-byte ARM code starting at address 0x100, where does the 4th instruction begin?", ["0x104", "0x10C", "0x110"], 1, "Instructions start at 0x100, 0x104, 0x108, and 0x10C. The 4th one begins 3 × 4 = 12 bytes in.", "The 1st instruction starts at 0x100, not 0x104."),
+      step("Repair decoder", "Step through x86 correctly", "How must the decoder find the next x86 instruction?", ["Decode each instruction's length, then skip that many bytes", "Always skip ahead exactly 4 bytes per instruction", "Always skip ahead exactly 1 byte per instruction"], 0, "With variable-length instructions, the decoder has to work out each instruction's length before it can know where the next one starts.", "A fixed step size is exactly what broke it.")
+    ]
+  },
+
+  // --- GPU / Parallelism (new variants) ---
+  {
+    id: "OT-933", tier: "overtime", topic: "parallel", priority: "Overtime", pay: 51,
+    symptom: "I upgraded from a 4-core CPU to an 8-core CPU, but my old program runs at exactly the same speed. Only one core ever looks busy.",
+    instruction: "The program is single-threaded, so the extra cores sit idle.",
+    description: "Check how the work is split, divide independent work across threads, and size the thread count.",
+    stages: [
+      step("Inspect usage", "Count useful cores", "A program with only one thread can keep how many cores busy at once?", ["One core", "Four cores", "All eight cores"], 0, "A single instruction stream runs on one core at a time, so the other cores have nothing to do.", "One thread is one stream of instructions."),
+      step("Repair work", "Spread the load", "Which change lets the new cores help?", ["Split independent work across multiple threads", "Raise the program's priority on its one core", "Add more instructions to the single thread"], 0, "More cores only help parallel workloads. The program has to divide independent work into multiple threads.", "The cores need separate work to do."),
+      step("Size threads", "Match the hardware", "The CPU has 8 cores with Hyper-Threading. How many threads can it run at the same time?", ["8 threads", "16 threads", "4 threads"], 1, "Hyper-Threading lets each physical core act as two logical cores, so 8 cores × 2 = 16 hardware threads.", "Each physical core shows up as two logical cores.")
+    ]
+  },
+  {
+    id: "OT-947", tier: "overtime", topic: "parallel", priority: "Overtime", pay: 54,
+    symptom: "Running our AI voice assistant on the laptop's CPU drains the battery in an hour, even though the laptop has a built-in NPU sitting idle.",
+    instruction: "The neural-network workload belongs on the NPU, which is built for parallel, reduced-precision math.",
+    description: "Identify the workload type, move it to the right accelerator, and verify the efficiency gain.",
+    stages: [
+      step("Inspect workload", "Name the math", "What kind of operations dominate neural-network inference?", ["Large matrix and tensor operations", "Long chains of unpredictable branches", "Single scalar operations done one at a time"], 0, "Neural networks are mostly huge batches of matrix and tensor math, which is highly data-parallel.", "Think of neural networks as giant grids of multiply-and-add."),
+      step("Choose device", "Match the hardware", "Why is the NPU a better fit than the CPU for this job?", ["It runs many low-precision math operations in parallel", "It has a higher clock speed than every CPU core", "It stores the model when the laptop is powered off"], 0, "NPUs exploit data-level parallelism and reduced-precision arithmetic for high-throughput matrix and tensor work, using far less power than a general-purpose CPU.", "The advantage is how many operations it does at once, not raw clock speed."),
+      step("Verify", "Measure the gain", "What result confirms the repair?", ["Same assistant output with lower power and CPU load", "The CPU runs at max turbo for the whole session", "The model's answers change every time it runs"], 0, "The assistant should behave the same while drawing less power and freeing the CPU for other work.", "The goal was the same results with less battery drain.")
+    ]
+  },
+
+  // --- Memory Hierarchy / Cache (new variant) ---
+  {
+    id: "OT-1038", tier: "overtime", topic: "hierarchy", priority: "Overtime", pay: 55,
+    symptom: "A lookup loop is lightning fast on a small table, but as I make the table bigger, it slows down in sudden jumps instead of smoothly.",
+    instruction: "Each jump happens when the table outgrows another cache level (L1 → L2 → L3 → RAM).",
+    description: "Order the memory levels, match the table size to a level, and find the last cache stop before RAM.",
+    stages: [
+      step("Order levels", "Rank by speed", "Which list goes from fastest to slowest?", ["Registers, L1, L2, L3, RAM", "L3, L2, L1, Registers, RAM", "RAM, L1, L2, L3, Registers"], 0, "Registers are fastest, then L1, L2, and L3 cache, then RAM. Each level is larger but slower than the one above it.", "Smaller and closer to the core means faster."),
+      step("Match level", "Find where the data lives", "The table grows from 32 KB to 1 MB on a CPU with a 48 KB L1 and a 2 MB L2 per core. Where is it now mostly served from?", ["L2 cache", "L1 cache", "The SSD"], 0, "At 1 MB, the table no longer fits in the 48 KB L1, but it still fits in the 2 MB L2, so accesses now pay L2 latency.", "Compare 1 MB to each cache size."),
+      step("Find last stop", "Check the shared level", "Which cache level is typically shared across all cores and is the last stop before RAM?", ["L3 cache", "L1 cache", "Registers"], 0, "L3 is the largest, slowest cache (roughly 4–128 MB) and is shared across cores. Once the table outgrows it, misses go all the way to RAM.", "It's the biggest cache level.")
     ]
   }
 ];

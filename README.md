@@ -26,8 +26,10 @@ Core loop:
 - Boolean logic / circuits
 - Branching / control flow
 - x86 registers
+- Fetch-decode-execute cycle
+- Clock speed / CPU performance
 
-The main pool currently contains 12 tickets, with multiple complaints for each major topic so the player cannot memorize one symptom-to-answer pairing.
+The main pool currently contains 20 tickets, with multiple complaints for each major topic so the player cannot memorize one symptom-to-answer pairing.
 
 ## Overtime topics
 
@@ -37,8 +39,10 @@ Overtime is the advanced bonus shift. It pulls from topics that are harder to di
 - Multithreading / race conditions
 - GPU / parallelism
 - Memory hierarchy / cache
+- Pipelining / hazards
+- ISA / RISC vs CISC
 
-The Overtime pool currently contains 8 tickets.
+The Overtime pool currently contains 18 tickets.
 
 ## Shift modes
 
