@@ -4,6 +4,13 @@ A browser-based educational repair-shop game developed for LSU's CSC 3501 Comput
 
 [Play CPU Cycle Shop](https://jakobe6625.github.io/csc3501-cpu-cycle-sprint/)
 
+## Development Team
+
+- Jakobe Humphrey
+- Keith Mayle
+- Chase Cangelosi
+- Micheal Brennan
+
 ## Educational purpose
 
 Players act as computer repair technicians, diagnosing customer complaints and applying Computer Organization concepts to solve technical problems under time pressure.
