@@ -2,7 +2,7 @@
 
 A browser-based educational repair-shop game developed for LSU's CSC 3501 Computer Organization and Design Game-Based Learning Project.
 
-[Play CPU Cycle Shop](https://jakobe6625.github.io/csc3501-cpu-cycle-sprint/)
+[Play CPU Cycle Shop](https://jakobe6625.github.io/csc3501-cpu-cycle-shop/)
 
 ## Development Team
 
