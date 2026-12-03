@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="CPU Cycle Shop - diagnose and repair Computer Organization tickets while learning CSC 3501 topics.">
   <title>CPU Cycle Shop</title>
-  <link rel="stylesheet" href="css/style.css?v=week-6">
+  <link rel="stylesheet" href="css/style.css?v=week-7">
 </head>
 <body>
   <header class="topbar">
@@ -24,6 +24,7 @@
     <section class="hud" aria-label="Shift statistics">
       <div class="stat"><span>Ticket</span><strong><b id="jobNumber">1</b>/<b id="jobTotal">5</b></strong></div>
       <div class="stat"><span>Earnings</span><strong id="earnings">$0</strong></div>
+      <div class="stat stat-wallet" title="Saved money you can spend in the Upgrade Shop"><span>Wallet</span><strong id="wallet">$0</strong></div>
       <div class="stat"><span>Streak</span><strong id="streak">0</strong></div>
       <div class="stat satisfaction">
         <span>Satisfaction <strong id="satisfactionText">100%</strong></span>
@@ -111,7 +112,10 @@
           <li><strong>Watch the rail.</strong> Customers keep walking in while you work. Leave them waiting too long and satisfaction drops.</li>
           <li><strong>Get paid.</strong> Clean, fast repairs pay the most. Overtime shifts use harder topics and pay a premium.</li>
         </ul>
-        <button id="startWeekBtn" class="primary" type="button">Clock in</button>
+        <div class="start-actions">
+          <button type="button" class="secondary" data-open-shop>Upgrade shop</button>
+          <button id="startWeekBtn" class="primary" type="button">Clock in</button>
+        </div>
       </div>
     </section>
 
@@ -132,12 +136,28 @@
           <ol id="missedList"></ol>
         </details>
         <div class="end-actions">
+          <button type="button" class="secondary" data-open-shop>Upgrade shop</button>
           <button id="restartBtn" class="primary">Continue</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="upgradeShop" class="modal shop-modal" role="dialog" aria-modal="true" aria-labelledby="shopTitle" hidden>
+      <div class="modal-card shop-card">
+        <div class="shop-head">
+          <h2 id="shopTitle">Upgrade shop</h2>
+          <p class="shop-wallet">Wallet <strong id="shopWallet">$0</strong></p>
+        </div>
+        <p>Spend what you've earned on permanent upgrades. They carry over to every future shift and week.</p>
+        <ul id="shopList" class="shop-list"></ul>
+        <p id="shopNotice" class="shop-notice" role="status" aria-live="polite"></p>
+        <div class="end-actions">
+          <button id="shopCloseBtn" type="button" class="primary">Back</button>
         </div>
       </div>
     </section>
   </main>
 
-  <script type="module" src="js/game.js?v=week-6"></script>
+  <script type="module" src="js/game.js?v=week-7"></script>
 </body>
 </html>

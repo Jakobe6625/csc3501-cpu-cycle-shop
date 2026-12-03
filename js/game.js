@@ -80,6 +80,64 @@ const SHIFT_TYPES = {
   }
 };
 
+// ---------- Permanent upgrades ----------
+// Every ticket's payout also goes into a wallet that survives new weeks and
+// page reloads. Between shifts the wallet can be spent in the Upgrade Shop.
+
+const SAVE_KEY = "cpuCycleShop.save.v1";
+const MAX_UPGRADE_LEVEL = 5;
+
+const UPGRADES = {
+  timer: {
+    name: "Overclocked Bench Clock",
+    icon: "⏱",
+    blurb: "+4 seconds on every ticket clock per level.",
+    costs: [75, 150, 250, 400, 600],
+    effect: level => "+" + level * 4 + "s per ticket"
+  },
+  satisfaction: {
+    name: "Comfy Waiting Room",
+    icon: "☺",
+    blurb: "Customers wait 12% longer and satisfaction penalties shrink 10% per level.",
+    costs: [75, 150, 250, 400, 600],
+    effect: level => "+" + level * 12 + "% patience, −" + level * 10 + "% penalties"
+  },
+  earnings: {
+    name: "Premium Service Plan",
+    icon: "$",
+    blurb: "+10% pay on every ticket per level.",
+    costs: [120, 240, 400, 640, 960],
+    effect: level => "×" + (1 + level * 0.1).toFixed(1) + " pay"
+  }
+};
+
+function loadSave() {
+  const fresh = { wallet: 0, upgrades: { timer: 0, satisfaction: 0, earnings: 0 } };
+  try {
+    const raw = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (!raw) return fresh;
+    const upgrades = { ...fresh.upgrades };
+    for (const key of Object.keys(upgrades)) {
+      const level = Number(raw.upgrades?.[key]);
+      upgrades[key] = Number.isFinite(level) ? Math.min(MAX_UPGRADE_LEVEL, Math.max(0, Math.floor(level))) : 0;
+    }
+    const wallet = Number(raw.wallet);
+    return { wallet: Number.isFinite(wallet) ? Math.max(0, Math.floor(wallet)) : 0, upgrades };
+  } catch {
+    return fresh;
+  }
+}
+
+function persist() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ wallet: state.wallet, upgrades: state.upgrades }));
+  } catch {
+    // Storage can be unavailable (private mode, sandboxed embeds); play continues unsaved.
+  }
+}
+
+const saved = loadSave();
+
 const state = {
   week: [],
   dayIndex: 0,
@@ -106,8 +164,27 @@ const state = {
   doublePayActive: false,
   queue: [],
   arrived: 0,
-  nextArrivalIn: 0
+  nextArrivalIn: 0,
+  wallet: saved.wallet,
+  upgrades: saved.upgrades
 };
+
+// Effective shift values after permanent upgrades.
+function ticketSeconds() {
+  return mode().seconds + state.upgrades.timer * 4;
+}
+
+function customerPatience() {
+  return Math.round(mode().patience * (1 + state.upgrades.satisfaction * 0.12));
+}
+
+function satisfactionHit(base) {
+  return Math.max(1, Math.round(base * (1 - state.upgrades.satisfaction * 0.1)));
+}
+
+function earningsMultiplier() {
+  return 1 + state.upgrades.earnings * 0.1;
+}
 
 let timerId = null;
 let shopTimerId = null;
@@ -159,6 +236,13 @@ const el = {
   railSlips: document.getElementById("railSlips"),
   railStatus: document.getElementById("railStatus"),
   ticketPanel: document.querySelector(".ticket-panel"),
+  wallet: document.getElementById("wallet"),
+  shop: document.getElementById("upgradeShop"),
+  shopWallet: document.getElementById("shopWallet"),
+  shopList: document.getElementById("shopList"),
+  shopNotice: document.getElementById("shopNotice"),
+  shopCloseBtn: document.getElementById("shopCloseBtn"),
+  openShopButtons: [...document.querySelectorAll("[data-open-shop]")],
   console: document.querySelector(".console")
 };
 
@@ -247,7 +331,7 @@ function money(value) {
 
 function potentialPay(job = currentJob()) {
   if (!job) return 0;
-  return Math.round(job.pay * mode().payMultiplier);
+  return Math.round(job.pay * mode().payMultiplier * earningsMultiplier());
 }
 
 function animate(node, className) {
@@ -290,7 +374,7 @@ function runTimer() {
 
 // Resets the clock for a brand-new ticket and starts it.
 function startTicketTimer() {
-  state.timeRemaining = mode().seconds;
+  state.timeRemaining = ticketSeconds();
   updateTimerDisplay();
   runTimer();
 }
@@ -398,7 +482,7 @@ function handleTicketExpired() {
   state.resolvedAnswers += 1;
   state.ticketMistakes += 2;
   state.streak = 0;
-  state.satisfaction = Math.max(0, state.satisfaction - mode().satisfactionPenalty * 2);
+  state.satisfaction = Math.max(0, state.satisfaction - satisfactionHit(mode().satisfactionPenalty * 2));
 
   [...el.options.querySelectorAll(".choice")].forEach(button => {
     button.disabled = true;
@@ -425,7 +509,7 @@ function waitingCount() {
 
 function customerArrives() {
   if (state.arrived >= state.jobs.length) return;
-  state.queue[state.arrived] = { patience: mode().patience, angry: false, fresh: true };
+  state.queue[state.arrived] = { patience: customerPatience(), angry: false, fresh: true };
   state.arrived += 1;
   state.nextArrivalIn = mode().arrivalEvery;
 }
@@ -442,7 +526,7 @@ function shopTick() {
     slot.patience -= 1;
     if (slot.patience === 0) {
       slot.angry = true;
-      state.satisfaction = Math.max(0, state.satisfaction - Math.ceil(mode().satisfactionPenalty / 2));
+      state.satisfaction = Math.max(0, state.satisfaction - satisfactionHit(Math.ceil(mode().satisfactionPenalty / 2)));
       updateHud();
     }
   }
@@ -460,6 +544,8 @@ function stopShopClock() {
   shopTimerId = null;
 }
 
+const NOTE_COLORS = 5;
+
 function renderRail() {
   if (!el.railSlips) return;
   const shift = mode();
@@ -468,6 +554,7 @@ function renderRail() {
   for (let i = state.jobIndex; i < state.jobs.length && state.queue.length; i += 1) {
     const li = document.createElement("li");
     li.className = "slip";
+    li.dataset.note = String(i % NOTE_COLORS);
 
     if (i >= state.arrived) {
       li.classList.add("empty");
@@ -493,7 +580,7 @@ function renderRail() {
         tag.textContent = slot.fast ? "Done fast ✓" : "Done";
       }
     } else {
-      const ratio = slot.patience / shift.patience;
+      const ratio = slot.patience / customerPatience();
       if (slot.angry) li.classList.add("angry");
       else if (ratio < 0.4) li.classList.add("impatient");
       tag.textContent = slot.angry ? "Fuming" : ratio < 0.4 ? "Impatient" : "Waiting";
@@ -527,6 +614,7 @@ function updateHud() {
   el.jobNumber.textContent = Math.min(state.jobIndex + 1, mode().jobs);
   el.jobTotal.textContent = mode().jobs;
   el.earnings.textContent = money(state.earnings);
+  if (el.wallet) el.wallet.textContent = money(state.wallet);
   el.streak.textContent = state.streak;
   el.satisfactionText.textContent = state.satisfaction + "%";
   el.satisfactionBar.style.width = state.satisfaction + "%";
@@ -540,6 +628,7 @@ function renderTicket() {
   const job = currentJob();
 
   el.ticketId.textContent = job.id;
+  el.ticketPanel.dataset.note = String(state.jobIndex % NOTE_COLORS);
   el.ticketType.textContent = state.phase === "diagnosis"
     ? "UNDIAGNOSED"
     : topicLabel(job.topic).toUpperCase();
@@ -663,7 +752,7 @@ function resolveDiagnosis(option, clicked) {
     if (!shielded) {
       state.ticketMistakes += 1;
       state.timeRemaining = Math.max(1, state.timeRemaining - mode().diagnosisPenalty);
-      state.satisfaction = Math.max(0, state.satisfaction - mode().satisfactionPenalty);
+      state.satisfaction = Math.max(0, state.satisfaction - satisfactionHit(mode().satisfactionPenalty));
     }
     state.streak = 0;
 
@@ -745,7 +834,7 @@ function resolveRepairAnswer(option, clicked) {
     if (!shielded) {
       state.ticketMistakes += 1;
       state.timeRemaining = Math.max(1, state.timeRemaining - mode().repairPenalty);
-      state.satisfaction = Math.max(0, state.satisfaction - mode().satisfactionPenalty);
+      state.satisfaction = Math.max(0, state.satisfaction - satisfactionHit(mode().satisfactionPenalty));
     }
     state.streak = 0;
 
@@ -782,12 +871,14 @@ function completeTicket() {
   const doubled = state.doublePayActive;
   state.doublePayActive = false;
   // "Fast" = finished with at least half of the shift's starting clock left.
-  const fast = state.timeRemaining >= mode().seconds / 2;
+  const fast = state.timeRemaining >= ticketSeconds() / 2;
   if (state.queue[state.jobIndex]) state.queue[state.jobIndex].fast = fast;
   el.ticketPanel.classList.toggle("fast", fast);
   el.feedback.classList.toggle("fast", fast);
 
   state.earnings += payout;
+  state.wallet += payout;
+  persist();
   state.phase = "payout";
   state.answered = true;
 
@@ -977,6 +1068,7 @@ function startDay() {
 
   el.startScreen.hidden = true;
   el.shiftComplete.hidden = true;
+  closeShop();
   announcePowerup(
     shift.day + ": " + shift.label + " — " + shift.jobs +
     " tickets scheduled. Future shifts stay hidden until you clock in."
@@ -1014,6 +1106,87 @@ function advanceWeek() {
   startDay();
 }
 
+// ---------- Upgrade Shop UI ----------
+
+function renderShop() {
+  el.shopWallet.textContent = money(state.wallet);
+  el.shopList.replaceChildren(
+    ...Object.entries(UPGRADES).map(([key, upgrade]) => {
+      const level = state.upgrades[key];
+      const maxed = level >= MAX_UPGRADE_LEVEL;
+      const cost = maxed ? 0 : upgrade.costs[level];
+
+      const item = document.createElement("li");
+      item.className = "upgrade upgrade-" + key;
+
+      const icon = document.createElement("span");
+      icon.className = "upgrade-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = upgrade.icon;
+
+      const body = document.createElement("div");
+      const title = document.createElement("strong");
+      const blurb = document.createElement("p");
+      const pips = document.createElement("span");
+      const now = document.createElement("small");
+      title.textContent = upgrade.name;
+      blurb.textContent = upgrade.blurb;
+      pips.className = "pips";
+      pips.setAttribute("aria-label", "Level " + level + " of " + MAX_UPGRADE_LEVEL);
+      for (let i = 0; i < MAX_UPGRADE_LEVEL; i += 1) {
+        const pip = document.createElement("i");
+        if (i < level) pip.className = "on";
+        pips.append(pip);
+      }
+      now.textContent = level ? "Now: " + upgrade.effect(level) : "Not purchased yet";
+      body.append(title, blurb, pips, now);
+
+      const buy = document.createElement("button");
+      buy.type = "button";
+      buy.className = "buy";
+      buy.textContent = maxed ? "Maxed" : "Buy " + money(cost);
+      buy.disabled = maxed || state.wallet < cost;
+      buy.addEventListener("click", () => buyUpgrade(key));
+
+      item.append(icon, body, buy);
+      return item;
+    })
+  );
+}
+
+function buyUpgrade(key) {
+  const upgrade = UPGRADES[key];
+  const level = state.upgrades[key];
+  if (!upgrade || level >= MAX_UPGRADE_LEVEL) return;
+  const cost = upgrade.costs[level];
+  if (state.wallet < cost) return;
+
+  state.wallet -= cost;
+  state.upgrades[key] = level + 1;
+  persist();
+  el.shopNotice.textContent = upgrade.name + " upgraded to level " + (level + 1) + ": " + upgrade.effect(level + 1) + ".";
+  renderShop();
+  updateHud();
+}
+
+function openShop() {
+  if (isShiftActive()) return;
+  el.shopNotice.textContent = "Upgrades are permanent and apply from your next shift.";
+  renderShop();
+  el.shop.hidden = false;
+  el.shopCloseBtn.focus();
+}
+
+function closeShop() {
+  el.shop.hidden = true;
+}
+
+el.openShopButtons.forEach(button => button.addEventListener("click", openShop));
+el.shopCloseBtn?.addEventListener("click", closeShop);
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && el.shop && !el.shop.hidden) closeShop();
+});
+
 el.continueBtn.addEventListener("click", advance);
 el.powerupButtons.forEach(button => button.addEventListener("click", () => usePowerup(button.dataset.powerup)));
 
@@ -1034,7 +1207,7 @@ document.addEventListener("visibilitychange", () => {
 el.restartBtn.addEventListener("click", advanceWeek);
 el.startWeekBtn?.addEventListener("click", startNewWeek);
 state.jobs = [JOBS.find(job => job.tier === "main")];
-state.timeRemaining = mode().seconds;
+state.timeRemaining = ticketSeconds();
 updateHud();
 updateTimerDisplay();
 renderPipeline();
