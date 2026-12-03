@@ -25,7 +25,8 @@ Players act as computer repair technicians, diagnosing customer complaints and a
 4. Close the ticket to collect earnings. Accuracy, shift rates, and remaining time affect payouts.
 5. Monitor the order rail as customers arrive. Waiting customers lose patience, which can reduce satisfaction.
 6. Earn power-ups through consecutive correct answers and use them strategically.
-7. Clock out after the day's tickets and review your performance. Continue through Saturday to see the full week's results.
+7. Between shifts, spend your wallet in the **Upgrade Shop** on permanent upgrades.
+8. Clock out after the day's tickets and review your performance. Continue through Saturday to see the full week's results.
 
 The objective is to complete the workweek with strong earnings, accuracy, and customer satisfaction.
 
@@ -66,6 +67,18 @@ The game contains 38 customer tickets covering 14 topics, with three repair ques
 - Memory hierarchy and cache
 - Pipelining and hazards
 - Instruction set architecture (ISA), RISC vs. CISC
+
+## Upgrade Shop
+
+Every ticket payout also goes into a **wallet** that is saved in the browser (`localStorage`) and carries over between weeks and page reloads. From the start screen or the end-of-shift screen, open the **Upgrade Shop** to buy permanent upgrades. Each has five levels:
+
+| Upgrade | Effect per level | Costs (levels 1–5) |
+| --- | --- | --- |
+| Overclocked Bench Clock | +4 seconds on every ticket clock | $75, $150, $250, $400, $600 |
+| Comfy Waiting Room | Customers wait 12% longer; satisfaction penalties are 10% smaller | $75, $150, $250, $400, $600 |
+| Premium Service Plan | +10% pay on every ticket | $120, $240, $400, $640, $960 |
+
+Spending from the wallet does not lower the week's earnings score.
 
 ## Power-ups and feedback
 
